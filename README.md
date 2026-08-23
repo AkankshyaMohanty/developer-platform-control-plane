@@ -370,3 +370,10 @@ A real internal developer platform would also need:
 ```text
 feat: add developer platform control plane with RBAC and async deployments
 ```
+
+
+## Deployment note
+
+Do not deploy the entire monorepo as one Vercel application. Vercel is appropriate
+for `apps/web`; the Fastify API and continuously polling outbox worker need a host
+that supports persistent Node processes. See `docs/DEPLOYMENT.md`.
