@@ -1,27 +1,39 @@
-# Security Notes
+# ForgeFlow security notes
 
-ForgeFlow v0.1 is a portfolio implementation, not a production identity system.
+Implemented in the portfolio edition:
 
-Implemented controls include:
-
-- password hashes rather than plaintext passwords
 - JWT authentication
-- role-based authorization
-- team/resource scoping
-- Redis-backed rate limiting
-- audit records
-- server-side policy checks
-- no cloud credentials in the browser
+- bcrypt password hashing for seeded demo users
+- role-based permissions
+- organization/team scoping
+- idempotency keys
+- per-route and global in-memory rate limiting
+- durable audit events
+- deployment policy gates
+- quota checks
+- CORS restricted by `WEB_ORIGIN`
 
-Production improvements should include:
+## Free-tier tradeoff: in-memory rate limiting
 
-- OIDC/SSO and MFA
-- short-lived sessions and refresh-token strategy
-- managed secret storage and rotation
-- schema validation and canonicalization
-- authorization tests for every resource path
-- security headers and hardened CORS policy
-- centralized audit retention and tamper resistance
-- tenant-isolation testing
-- dependency/SBOM/provenance scanning
-- webhook signature verification
+Redis was removed from the zero-cost deployment. Rate-limit counters therefore
+live in the API process and reset when Render restarts/spins down. This is fine
+for a portfolio demo, but not sufficient for a horizontally scaled production
+service. A production deployment should use a shared store or gateway-level
+rate limiting.
+
+## Demo queue processor
+
+`POST /demo/process-queue` is authenticated and team scoped. It exists because
+free background-worker compute is not available in the selected hosting plan.
+Set:
+
+```text
+ENABLE_DEMO_PROCESSOR=false
+```
+
+if deploying the API with a real worker.
+
+## Demo credentials
+
+The seeded credentials are intentionally public demo credentials. Do not reuse
+them for any real account or environment.

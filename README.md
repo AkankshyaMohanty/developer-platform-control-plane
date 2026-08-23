@@ -1,70 +1,68 @@
 # ForgeFlow — Developer Platform Control Plane
 
-A production-style self-service developer platform for registering services,
-requesting deployments, enforcing policy and quotas, approving changes,
-processing asynchronous workflows, and recording durable audit history.
+A backend-first self-service developer platform for service registration,
+deployment policy, RBAC, quotas, idempotency, transactional outbox processing,
+audit history, and durable deployment state.
 
-Unlike a frontend-only simulator, ForgeFlow contains a real API, PostgreSQL
-schema, Redis-backed rate limiting, asynchronous worker, transactional outbox,
-RBAC, quotas, idempotency and durable deployment state.
-
-## Architecture
+## Free public-demo architecture
 
 ```text
-Developer / Team Lead
-        |
-        v
-   React portal
-        |
-        v
-  Fastify REST API
-        |
-        +-- JWT authentication
-        +-- RBAC + team scoping
-        +-- Redis rate limits
-        +-- quotas
-        +-- deployment policy
-        +-- idempotency
-        |
-        v
-    PostgreSQL
-        |
-        +-- services
-        +-- deployments
-        +-- deployment_events
-        +-- audit_events
-        +-- outbox_events
-        |
-        v
-Transactional outbox
-        |
-        v
- Worker fleet
- FOR UPDATE SKIP LOCKED
-        |
-        v
-validating -> provisioning -> deploying -> verifying -> succeeded/failed
+Vercel Hobby
+  apps/web (React/Vite)
+       |
+       v
+Render Free Web Service
+  apps/api (Fastify)
+       |
+       v
+Neon Free PostgreSQL
+  state + audit + outbox
 ```
+
+This edition intentionally uses **no Redis and no separately deployed
+background worker**, keeping the public portfolio demo on free services.
+
+Render Free does not offer free Background Worker instances, so ForgeFlow uses
+a bounded authenticated HTTP queue processor for the demo. The portal calls it
+while open. Each request claims one PostgreSQL outbox row using:
+
+```sql
+FOR UPDATE SKIP LOCKED
+```
+
+and advances one state:
+
+```text
+queued
+  -> validating
+  -> provisioning
+  -> deploying
+  -> verifying
+  -> succeeded / failed
+```
+
+A production edition would replace that HTTP processor with a dedicated worker
+fleet while keeping the same transactional-outbox contract.
 
 ## Stack
 
-- Node.js 22 + TypeScript
+- Node.js 22
+- TypeScript
 - Fastify
 - PostgreSQL
-- Redis
 - JWT + bcrypt
-- Swagger / OpenAPI
-- React + Vite + Tailwind CSS
-- Docker Compose
-- Vitest
+- React 19
+- Vite
+- Tailwind CSS
+- Docker Compose (local PostgreSQL)
 - npm workspaces
+- Vitest
 
-## Repository layout
+## Repository
 
 ```text
 apps/
 ├── api/
-├── worker/
 └── web/
 
 packages/
@@ -73,116 +71,59 @@ packages/
 └── policy-engine/
 ```
 
-## v0.1 capabilities
+## Backend capabilities
 
 ### RBAC
 
-| Capability | Admin | Team Lead | Developer | Viewer |
-|---|---:|---:|---:|---:|
-| Read services | ✓ | ✓ | ✓ | ✓ |
-| Create service | ✓ | ✓ |  |  |
-| Deploy non-production | ✓ | ✓ | ✓ |  |
-| Deploy production | ✓ | ✓ |  |  |
-| Approve deployment | ✓ | ✓ |  |  |
-| Read audit events | ✓ | ✓ |  |  |
+Roles:
 
-Non-admin users are scoped to their own team.
+```text
+PlatformAdmin
+TeamLead
+Developer
+Viewer
+```
+
+Developers can deploy non-production environments but cannot deploy
+production. Team Leads and Platform Admins can approve reviewed deployments.
 
 ### Idempotency
 
-Every deployment request requires:
-
-```http
-Idempotency-Key: deploy-orders-staging-2.8.1
-```
-
-Repeated calls with the same organization/key return the existing deployment.
+Deployment requests require an `Idempotency-Key` header. The database enforces
+one logical request per organization/key.
 
 ### Policy engine
 
-Inputs include:
+Policy checks include:
 
 - tests passed
 - image scan passed
-- rollback version
-- Terraform risk score
+- production rollback version
+- Terraform/InfraGuard-style risk score
 
-Examples:
-
-```text
-staging + tests + scan + Terraform 18    -> PASS
-production without rollback             -> REVIEW
-Terraform risk 91                        -> BLOCK
-```
-
-### Approval workflow
+Outcomes:
 
 ```text
-request
-  |
-policy = review
-  |
-awaiting_approval
-  |
-TeamLead / PlatformAdmin
-  |
-POST /deployments/:id/approve
-  |
-queued
+PASS
+REVIEW
+BLOCK
 ```
 
 ### Quotas
 
 Per-team limits:
 
-- maximum services
-- concurrent active deployments
-- production deployments per hour
-
-Quota violations return HTTP 429.
+- service count
+- concurrent deployments
+- production deployments/hour
 
 ### Transactional outbox
 
-Deployment persistence and work publication happen in one database transaction:
+Deployment state and asynchronous work intent commit atomically in PostgreSQL.
 
-```text
-BEGIN
-  INSERT deployment
-  INSERT deployment_event
-  INSERT outbox_event
-  INSERT audit_event
-COMMIT
-```
+### Audit events
 
-This avoids committing application state while losing the message that should
-trigger asynchronous work.
-
-### Worker concurrency
-
-Workers claim jobs using:
-
-```sql
-SELECT id, aggregate_id, payload, attempts
-FROM outbox_events
-WHERE status = 'pending'
-  AND available_at <= now()
-ORDER BY id
-FOR UPDATE SKIP LOCKED
-LIMIT 1;
-```
-
-The worker includes:
-
-- `locked_by` / `locked_at` worker leases
-- expired lease recovery
-- exponential retries
-- terminal failed outbox state
-- durable deployment status events
-- optional failure injection for demos
-
-### Audit trail
-
-Events include:
+Examples:
 
 ```text
 service.created
@@ -193,67 +134,41 @@ deployment.succeeded
 deployment.failed
 ```
 
+### Free-tier queue processor
+
+`POST /demo/process-queue` is authenticated and team scoped. It advances at
+most one queued outbox item per request and uses PostgreSQL row locking to
+prevent duplicate claims.
+
 ### Rate limiting
 
-Redis-backed defaults:
-
-```text
-Global API:          100 requests/minute
-Deployment request:  20 requests/minute
-```
+The zero-cost edition uses Fastify's in-memory rate limiting. This is explicitly
+a demo tradeoff; production multi-instance rate limiting should use a shared
+store or edge/API-gateway policy.
 
 ## Local setup
 
-### 1. Install
-
-```bash
-npm install
-```
-
-### 2. Environment
-
-PowerShell:
-
 ```powershell
+npm install
 Copy-Item .env.example .env
-```
-
-### 3. Start PostgreSQL + Redis
-
-```bash
 docker compose up -d
-```
-
-### 4. Migrate
-
-```bash
 npm run db:migrate
-```
-
-### 5. Seed demo data
-
-```bash
 npm run db:seed
-```
-
-### 6. Start API + worker + portal
-
-```bash
 npm run dev
 ```
 
 Open:
 
 ```text
-Portal       http://localhost:5173
-API          http://localhost:3000
-Swagger      http://localhost:3000/docs
-Health       http://localhost:3000/health
+Portal:  http://localhost:5173
+API:     http://localhost:3000
+Swagger: http://localhost:3000/docs
+Health:  http://localhost:3000/health
 ```
 
 ## Demo users
 
-Password for all seeded demo users:
+Password for all seeded users:
 
 ```text
 ForgeFlow123!
@@ -266,114 +181,55 @@ developer@forgeflow.dev   Developer
 viewer@forgeflow.dev      Viewer
 ```
 
-These credentials are deliberately local demo data only.
+These are intentionally public local/demo credentials only.
 
-## Demo scenarios
+## Build
 
-### RBAC
-
-Login as `developer@forgeflow.dev` and attempt production deployment.
-
-Expected: HTTP 403.
-
-### Idempotency
-
-Send the same deployment request with the same `Idempotency-Key` twice.
-
-Expected second response:
-
-```json
-{ "replayed": true }
-```
-
-### Policy block
-
-Set Terraform risk to 91.
-
-Expected: HTTP 409 `POLICY_BLOCKED`.
-
-### Approval
-
-Login as TeamLead and request production with no rollback version.
-
-Expected status: `awaiting_approval`.
-
-Approve from the portal or:
-
-```http
-POST /deployments/<id>/approve
-```
-
-### Worker failure
-
-API supports:
-
-```json
-{ "simulateFailureAt": "deploying" }
-```
-
-The durable history becomes:
-
-```text
-queued
-validating
-provisioning
-deploying
-failed
-```
-
-## Tests
-
-```bash
+```powershell
 npm test
+npm run build
 ```
 
-Initial tests cover deployment policy behavior.
-
-## Production gaps intentionally documented
-
-A real internal developer platform would also need:
-
-- OIDC/SSO rather than local passwords
-- secret-manager integration and key rotation
-- request/response schema validation
-- migration version tracking
-- OpenTelemetry traces, metrics and structured logs
-- environment-specific approval policy
-- webhook signature validation
-- real deployment providers
-- cancellation and rollback workflows
-- worker heartbeat/lease renewal
-- GitHub/GitLab integration
-- SBOM/provenance policy
-- policy-as-code integration
-- tenant isolation controls
-- pagination/retention
-- disaster recovery
-- CI security scanning
-
-## Suggested v0.2
-
-- GitHub webhook -> deployment workflow
-- InfraGuard result ingestion
-- deployment approval history UI
-- audit-log UI
-- team quota administration
-- OpenTelemetry instrumentation
-- outbox backlog dashboard
-- cancellation + rollback
-- worker heartbeat renewal
-- API integration tests
-
-## Suggested first commit
+For Render API only:
 
 ```text
-feat: add developer platform control plane with RBAC and async deployments
+Build Command: npm install && npm run build:api
+Start Command: npm run start:free
 ```
 
+For Vercel frontend:
 
-## Deployment note
+```text
+Root Directory: apps/web
+Framework: Vite
+Build: npm run build
+Output: dist
+```
 
-Do not deploy the entire monorepo as one Vercel application. Vercel is appropriate
-for `apps/web`; the Fastify API and continuously polling outbox worker need a host
-that supports persistent Node processes. See `docs/DEPLOYMENT.md`.
+See [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) for the exact free-tier steps.
+
+## Free-tier limitations
+
+- Render Free sleeps after inactivity, so first API access can cold-start.
+- The HTTP processor only advances while the portal is active/requesting it.
+- In-memory rate-limit state resets with the API process.
+- Demo seeding runs on API startup to avoid requiring paid shell/one-off jobs.
+- This is a portfolio/demo topology, not a production SLA.
+
+## Production evolution
+
+- dedicated workers / managed queue
+- shared rate-limit store or API gateway
+- OIDC/SSO instead of seeded local users
+- OpenTelemetry
+- rollback/cancellation workflows
+- policy-as-code
+- external deployment provider adapters
+- worker leases/heartbeats and dead-letter handling
+- GitHub webhook verification
+
+## Suggested commit
+
+```text
+feat: adapt ForgeFlow for zero-cost portfolio deployment
+```

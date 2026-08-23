@@ -38,9 +38,21 @@ export default function App() {
     } catch (e) { setError(e instanceof Error ? e.message : "Refresh failed."); }
   }
 
+  async function processDemoQueue(currentToken = token) {
+    if (!currentToken) return;
+    try {
+      await api("/demo/process-queue", { method: "POST" }, currentToken);
+    } catch {
+      // Queue progression is best-effort in the free demo. Refresh still works.
+    }
+  }
+
   useEffect(() => {
     void refresh();
-    const timer = window.setInterval(() => void refresh(), 3000);
+    const timer = window.setInterval(async () => {
+      await processDemoQueue();
+      await refresh();
+    }, 3000);
     return () => window.clearInterval(timer);
   }, [token]);
 
@@ -175,7 +187,7 @@ export default function App() {
           </section>
 
           <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
-            <div className="border-b border-slate-100 p-5"><h2 className="font-bold text-slate-950">Deployment activity</h2><p className="mt-1 text-xs text-slate-500">Worker progress refreshes every three seconds.</p></div>
+            <div className="border-b border-slate-100 p-5"><h2 className="font-bold text-slate-950">Deployment activity</h2><p className="mt-1 text-xs text-slate-500">Free-demo queue progress advances while this portal is open.</p></div>
             <div className="divide-y divide-slate-100">
               {deployments.map((deployment) => (
                 <div key={deployment.id} className="p-4">
@@ -196,7 +208,7 @@ export default function App() {
 
         <section className="mt-6 rounded-3xl border border-blue-100 bg-blue-50 p-5">
           <p className="font-bold text-blue-950">API documentation</p>
-          <p className="mt-1 text-sm text-blue-800">Swagger UI: <code>http://localhost:3000/docs</code> · Health: <code>http://localhost:3000/health</code></p>
+          <p className="mt-1 text-sm text-blue-800">Local Swagger: <code>http://localhost:3000/docs</code> · Render Free may cold-start after idle time.</p>
         </section>
       </main>
     </div>

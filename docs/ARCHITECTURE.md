@@ -1,35 +1,57 @@
-# Architecture Notes
+# ForgeFlow architecture
 
-## Why PostgreSQL is both state store and queue substrate in v0.1
+## Core write path
 
-ForgeFlow intentionally uses PostgreSQL for durable application state and the
-transactional outbox. This makes the consistency boundary easy to demonstrate:
-a deployment and its asynchronous work record commit together.
+Deployment creation uses a PostgreSQL transaction to persist the logical
+request, status history, audit event and outbox event together.
 
-Workers do not hold a database transaction while simulated deployment work is
-running. They atomically claim an outbox row using `FOR UPDATE SKIP LOCKED`,
-commit the claim, and then process the deployment outside that claim transaction.
+```text
+BEGIN
+  deployment
+  deployment_event
+  outbox_event
+  audit_event
+COMMIT
+```
 
-## Delivery semantics
+That prevents the classic dual-write failure where application state commits
+but asynchronous work publication is lost.
 
-The outbox is **at-least-once**. A worker may crash after performing part of the
-work but before completing its outbox row. Lease recovery can make that event
-available again. Therefore real external deployment adapters should themselves
-be idempotent and every transition should tolerate replay.
+## Free-tier execution model
 
-## Why not exactly-once
+The public demo deliberately has no always-on worker. Instead, an authenticated
+HTTP processor advances one durable outbox item per call.
 
-ForgeFlow does not claim exactly-once delivery. Exactly-once business effects
-would require coordination at the side-effect boundary, typically through
-idempotency keys, state machines, provider request tokens, or inbox/outbox
-patterns.
+```text
+POST /demo/process-queue
+       |
+       v
+SELECT outbox row
+FOR UPDATE SKIP LOCKED
+       |
+       v
+advance exactly one state
+       |
+       +-- pending again in 2s (more work)
+       |
+       +-- done (terminal)
+```
 
-## Scaling model
+The state machine is:
 
-Multiple worker processes can compete for pending outbox rows. `SKIP LOCKED`
-prevents one worker from waiting on a row another worker is claiming and is a
-useful pattern for moderate database-backed work queues.
+```text
+queued -> validating -> provisioning -> deploying -> verifying -> succeeded
+```
 
-For substantially higher throughput or richer delivery semantics, a production
-platform could move dispatch to SQS, Kafka, RabbitMQ, or another broker while
-retaining the transactional outbox as the database-to-broker consistency bridge.
+Failure injection can transition a selected stage to `failed`.
+
+`SKIP LOCKED` means concurrent processor requests do not wait on or claim the
+same outbox row. The logical request remains idempotent through the unique
+`(organization_id, idempotency_key)` constraint.
+
+## Production evolution
+
+For a real platform, keep the same database/outbox contract but replace the
+HTTP demo processor with a continuously running worker service or managed queue
+consumer. Add leases/heartbeats, stronger retry/dead-letter policy, telemetry,
+and external deployment-provider idempotency.

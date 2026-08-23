@@ -1,25 +1,95 @@
-# ForgeFlow deployment
+# ForgeFlow free-tier deployment
 
-ForgeFlow has three different runtime shapes and should not be deployed as one Vercel application.
+This edition is designed so the public portfolio demo can run without a paid
+background worker, Redis instance, or paid database.
 
-## Recommended topology
+## Topology
 
 ```text
-Vercel
+Vercel Hobby (free, personal/non-commercial)
   └── apps/web        React/Vite portal
-
-Backend host (Railway / Render / Fly.io / AWS)
-  ├── apps/api        long-running Fastify API
-  └── apps/worker     continuous PostgreSQL outbox worker
-
-Managed services
-  ├── PostgreSQL
-  └── Redis
+           |
+           v
+Render Free Web Service
+  └── apps/api        Fastify API + bounded HTTP queue processor
+           |
+           v
+Neon Free
+  └── PostgreSQL      durable platform state + outbox
 ```
 
-## Vercel: deploy only the web app
+## Why there is no separate worker in the free deployment
 
-Create a Vercel project from the repository and set:
+Render Free supports Web Services, but free instances are not available for
+Background Workers. The portfolio edition therefore exposes an authenticated
+`POST /demo/process-queue` endpoint. Each request claims one pending PostgreSQL
+outbox row with `FOR UPDATE SKIP LOCKED` and advances the deployment state by
+one step.
+
+The React portal calls this endpoint every few seconds while it is open. This
+preserves durable queue state, concurrency-safe claims, idempotency and the
+transactional outbox architecture without requiring always-on paid compute.
+
+A production deployment should replace the HTTP processor with a dedicated
+worker fleet or managed queue consumer.
+
+## 1. Neon Free: PostgreSQL
+
+Create one Neon project/database and copy its connection string.
+
+Set it on Render as:
+
+```text
+DATABASE_URL=<Neon pooled or direct PostgreSQL URL>
+```
+
+The database schema remains standard PostgreSQL.
+
+## 2. Render Free: API
+
+Create a **Web Service** from the repository.
+
+Keep the repository root as the service root because `apps/api` imports shared
+workspace packages.
+
+Use:
+
+```text
+Build Command:
+npm install && npm run build:api
+
+Start Command:
+npm run start:free
+```
+
+`start:free` runs the idempotent migration and demo seed before starting the
+Fastify API. This matters because Render Free does not provide shell access for
+one-off commands.
+
+Environment variables:
+
+```text
+DATABASE_URL=<Neon connection string>
+JWT_SECRET=<long random value>
+WEB_ORIGIN=https://<your-vercel-project>.vercel.app
+ENABLE_DEMO_PROCESSOR=true
+```
+
+Do not set `PORT` manually. Render supplies it and ForgeFlow reads it.
+
+Generate a public Render domain and verify:
+
+```text
+https://<render-service>.onrender.com/health
+https://<render-service>.onrender.com/docs
+```
+
+Render Free web services spin down after inactivity, so the first request after
+an idle period can take noticeably longer while the service wakes up.
+
+## 3. Vercel Hobby: frontend only
+
+Create/import a Vercel project and use:
 
 ```text
 Root Directory: apps/web
@@ -28,92 +98,22 @@ Build Command: npm run build
 Output Directory: dist
 ```
 
-Set:
+Environment variable:
 
 ```text
-VITE_API_URL=https://<your-api-host>
+VITE_API_URL=https://<render-service>.onrender.com
 ```
 
-`apps/web/package.json` now declares TypeScript locally, so Vercel does not depend on a compiler binary hoisted from the monorepo root.
+The frontend already contains `apps/web/vercel.json` to force Vite/static
+framework detection.
 
-## Backend API
+## Cost target
 
-Deploy the repository to a host that supports a persistent Node process.
+The intended portfolio topology uses only free tiers:
 
-Build from the repository root:
+- Vercel Hobby for the personal/non-commercial frontend
+- Render Free Web Service for the API
+- Neon Free for PostgreSQL
 
-```bash
-npm install
-npm run build
-```
-
-Run API:
-
-```bash
-npm run start -w @forgeflow/api
-```
-
-Required variables:
-
-```text
-DATABASE_URL=...
-REDIS_URL=...
-JWT_SECRET=...
-API_PORT=3000
-WEB_ORIGIN=https://<your-vercel-site>
-```
-
-## Worker
-
-Run a second service from the same repository/build:
-
-```bash
-npm run start -w @forgeflow/worker
-```
-
-Required variables:
-
-```text
-DATABASE_URL=...
-WORKER_ID=worker-prod-1
-```
-
-The worker is intentionally a continuous process that polls and claims PostgreSQL outbox rows with `FOR UPDATE SKIP LOCKED`. It should not be implemented as a Vercel request function.
-
-## Database initialization
-
-Against the production `DATABASE_URL`:
-
-```bash
-npm run db:migrate
-npm run db:seed
-```
-
-For a public demo, replace the seeded password/users before exposing the API broadly.
-
-
-## Vercel frontend framework override
-
-The frontend app contains `apps/web/vercel.json`:
-
-```json
-{
-  "$schema": "https://openapi.vercel.sh/vercel.json",
-  "framework": "vite",
-  "buildCommand": "npm run build",
-  "outputDirectory": "dist"
-}
-```
-
-When the Vercel Project Root Directory is `apps/web`, this prevents a stale
-Fastify/Node framework preset from trying to locate `app.ts` or `server.ts`
-after the Vite static build succeeds.
-
-Recommended Vercel project settings:
-
-- Root Directory: `apps/web`
-- Framework Preset: `Vite`
-- Build Command: `npm run build`
-- Output Directory: `dist`
-- Install Command: automatic / `npm install`
-- Environment: `VITE_API_URL=https://<backend-host>`
+Free plans have usage and inactivity limits and can change. This topology is
+for a portfolio/demo, not a production SLA.

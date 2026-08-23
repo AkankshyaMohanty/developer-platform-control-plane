@@ -1,7 +1,7 @@
 {
   "name": "developer-platform-control-plane",
   "private": true,
-  "version": "0.1.2",
+  "version": "0.1.3",
   "type": "module",
   "workspaces": [
     "apps/*",
@@ -9,10 +9,14 @@
   ],
   "scripts": {
     "build:packages": "npm run build -w @forgeflow/contracts && npm run build -w @forgeflow/database && npm run build -w @forgeflow/policy-engine",
-    "build": "npm run build:packages && npm run build -w @forgeflow/api && npm run build -w @forgeflow/worker && npm run build -w @forgeflow/web",
-    "dev": "npm run build:packages && concurrently -n api,worker,web \"npm run dev -w @forgeflow/api\" \"npm run dev -w @forgeflow/worker\" \"npm run dev -w @forgeflow/web\"",
+    "build:api": "npm run build:packages && npm run build -w @forgeflow/api",
+    "build:web": "npm run build -w @forgeflow/web",
+    "build": "npm run build:packages && npm run build -w @forgeflow/api && npm run build -w @forgeflow/web",
+    "dev": "npm run build:packages && concurrently -n api,web \"npm run dev -w @forgeflow/api\" \"npm run dev -w @forgeflow/web\"",
     "db:migrate": "npm run migrate -w @forgeflow/database",
     "db:seed": "npm run seed -w @forgeflow/database",
+    "start:api": "npm run start -w @forgeflow/api",
+    "start:free": "npm run db:migrate && npm run db:seed && npm run start:api",
     "test": "vitest run"
   },
   "devDependencies": {
