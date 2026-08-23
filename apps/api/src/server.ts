@@ -40,7 +40,11 @@ app.setErrorHandler((error, request, reply) => {
   });
 });
 
-const port = Number(process.env.API_PORT ?? 3000);
+const port = Number(
+  process.env.PORT ??
+  process.env.API_PORT ??
+  3000
+);
 await app.listen({ host: "0.0.0.0", port });
 
 const shutdown = async () => {

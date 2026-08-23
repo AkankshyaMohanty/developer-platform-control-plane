@@ -90,3 +90,30 @@ npm run db:seed
 ```
 
 For a public demo, replace the seeded password/users before exposing the API broadly.
+
+
+## Vercel frontend framework override
+
+The frontend app contains `apps/web/vercel.json`:
+
+```json
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "vite",
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist"
+}
+```
+
+When the Vercel Project Root Directory is `apps/web`, this prevents a stale
+Fastify/Node framework preset from trying to locate `app.ts` or `server.ts`
+after the Vite static build succeeds.
+
+Recommended Vercel project settings:
+
+- Root Directory: `apps/web`
+- Framework Preset: `Vite`
+- Build Command: `npm run build`
+- Output Directory: `dist`
+- Install Command: automatic / `npm install`
+- Environment: `VITE_API_URL=https://<backend-host>`
