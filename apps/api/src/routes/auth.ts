@@ -18,8 +18,19 @@ export async function authRoutes(app: FastifyInstance) {
     }
 
     const token = await reply.jwtSign(
-      { organizationId: user.organization_id, teamId: user.team_id, email: user.email, name: user.name, role: user.role },
-      { sign: { sub: user.id, expiresIn: "8h" } },
+      {
+        sub: user.id,
+        organizationId: user.organization_id,
+        teamId: user.team_id,
+        email: user.email,
+        name: user.name,
+        role: user.role,
+      },
+      {
+        sign: {
+          expiresIn: "8h",
+        },
+      },
     );
 
     return { token, user: { id: user.id, organizationId: user.organization_id, teamId: user.team_id, email: user.email, name: user.name, role: user.role } };

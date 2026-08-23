@@ -10,6 +10,7 @@ import { serviceRoutes } from "./routes/services.js";
 import { deploymentRoutes } from "./routes/deployments.js";
 import { auditRoutes } from "./routes/audit.js";
 import { demoProcessorRoutes } from "./routes/demoProcessor.js";
+import Fastify, { type FastifyError } from "fastify";
 
 const app = Fastify({ logger: true, requestIdHeader: "x-request-id" });
 
@@ -54,7 +55,7 @@ await app.register(deploymentRoutes);
 await app.register(auditRoutes);
 await app.register(demoProcessorRoutes);
 
-app.setErrorHandler((error, request, reply) => {
+app.setErrorHandler((error: FastifyError, request, reply) => {
   request.log.error(error);
   const statusCode =
     typeof error.statusCode === "number" ? error.statusCode : 500;
