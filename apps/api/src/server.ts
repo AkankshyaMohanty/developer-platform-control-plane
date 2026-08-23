@@ -1,4 +1,4 @@
-import Fastify from "fastify";
+import Fastify, { type FastifyError } from "fastify";
 import cors from "@fastify/cors";
 import jwt from "@fastify/jwt";
 import rateLimit from "@fastify/rate-limit";
@@ -10,7 +10,6 @@ import { serviceRoutes } from "./routes/services.js";
 import { deploymentRoutes } from "./routes/deployments.js";
 import { auditRoutes } from "./routes/audit.js";
 import { demoProcessorRoutes } from "./routes/demoProcessor.js";
-import Fastify, { type FastifyError } from "fastify";
 
 const app = Fastify({ logger: true, requestIdHeader: "x-request-id" });
 
