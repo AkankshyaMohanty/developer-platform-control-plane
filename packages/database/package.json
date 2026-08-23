@@ -1,0 +1,18 @@
+{
+  "name": "@forgeflow/database",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "migrate": "tsx src/migrate.ts",
+    "seed": "tsx src/seed.ts"
+  },
+  "dependencies": {
+    "bcryptjs": "^3.0.2",
+    "pg": "^8.16.0",
+    "tsx": "^4.20.0"
+  },
+  "devDependencies": { "@types/pg": "^8.15.0" }
+}

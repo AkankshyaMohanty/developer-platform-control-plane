@@ -1,0 +1,22 @@
+{
+  "name": "developer-platform-control-plane",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "workspaces": ["apps/*", "packages/*"],
+  "scripts": {
+    "build:packages": "npm run build -w @forgeflow/contracts && npm run build -w @forgeflow/database && npm run build -w @forgeflow/policy-engine",
+    "build": "npm run build:packages && npm run build -w @forgeflow/api && npm run build -w @forgeflow/worker && npm run build -w @forgeflow/web",
+    "dev": "npm run build:packages && concurrently -n api,worker,web \"npm run dev -w @forgeflow/api\" \"npm run dev -w @forgeflow/worker\" \"npm run dev -w @forgeflow/web\"",
+    "db:migrate": "npm run migrate -w @forgeflow/database",
+    "db:seed": "npm run seed -w @forgeflow/database",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "concurrently": "^9.2.0",
+    "typescript": "^5.9.0",
+    "vitest": "^3.2.0"
+  },
+  "engines": { "node": "22.x" }
+}

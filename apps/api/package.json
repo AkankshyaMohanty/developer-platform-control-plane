@@ -1,0 +1,25 @@
+{
+  "name": "@forgeflow/api",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "./dist/server.js",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/server.js"
+  },
+  "dependencies": {
+    "@fastify/cors": "^11.1.0",
+    "@fastify/jwt": "^10.0.0",
+    "@fastify/rate-limit": "^10.3.0",
+    "@fastify/swagger": "^9.5.0",
+    "@fastify/swagger-ui": "^5.2.0",
+    "@forgeflow/contracts": "0.1.0",
+    "@forgeflow/database": "0.1.0",
+    "@forgeflow/policy-engine": "0.1.0",
+    "bcryptjs": "^3.0.2",
+    "fastify": "^5.5.0",
+    "ioredis": "^5.7.0",
+    "tsx": "^4.20.0"
+  }
+}
